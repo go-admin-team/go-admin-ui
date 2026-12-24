@@ -16,6 +16,7 @@ export default {
   editTitle: 'Edit Role',
   roleSort: 'Display Order',
   menuPermission: 'Menu Permissions',
+  twoFactorRequired: 'Require Two-Factor',
   remark: 'Remark',
   remarkPlaceholder: 'Enter content',
   treeLoading: 'Loading, please wait',

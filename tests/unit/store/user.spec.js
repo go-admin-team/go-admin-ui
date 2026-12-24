@@ -15,7 +15,8 @@ import { setActivePinia, createPinia } from 'pinia'
 const api = {
   login: vi.fn(),
   logout: vi.fn(),
-  getInfo: vi.fn()
+  getInfo: vi.fn(),
+  verifyLogin: vi.fn()
 }
 const auth = {
   getToken: vi.fn(() => ''),
@@ -28,6 +29,9 @@ vi.mock('@/api/user', () => ({
   login: (...args) => api.login(...args),
   logout: (...args) => api.logout(...args),
   getInfo: (...args) => api.getInfo(...args)
+}))
+vi.mock('@/api/two-factor', () => ({
+  verifyLogin: (...args) => api.verifyLogin(...args)
 }))
 vi.mock('@/utils/auth', () => ({
   getToken: (...args) => auth.getToken(...args),
@@ -72,6 +76,48 @@ describe('stores/user', () => {
       api.login.mockRejectedValue(new Error('bad credentials'))
 
       await expect(store.login({})).rejects.toThrow('bad credentials')
+      expect(store.token).toBe('')
+      expect(auth.setToken).not.toHaveBeenCalled()
+    })
+
+    it('hands back a challenge without signing anybody in', async() => {
+      const challenge = { challenge: 'c-1', methods: ['totp'], setupRequired: false, expiresIn: 300 }
+      api.login.mockResolvedValue({ code: 200, data: challenge })
+
+      await expect(store.login({ username: 'admin', password: 'x' })).resolves.toEqual(challenge)
+
+      expect(store.token).toBe('')
+      expect(auth.setToken).not.toHaveBeenCalled()
+    })
+
+    it('resolves with nothing once signed in', async() => {
+      api.login.mockResolvedValue({ token: 'tok-1', data: null })
+
+      await expect(store.login({})).resolves.toBeUndefined()
+    })
+  })
+
+  describe('verifyLogin', () => {
+    it('stores the token the second step returns', async() => {
+      api.verifyLogin.mockResolvedValue({ token: 'tok-2' })
+
+      await expect(store.verifyLogin('c-1', '123456')).resolves.toEqual([])
+
+      expect(api.verifyLogin).toHaveBeenCalledWith('c-1', '123456')
+      expect(store.token).toBe('tok-2')
+      expect(auth.setToken).toHaveBeenCalledWith('tok-2')
+    })
+
+    it('resolves with the backup codes of a sign-in that turned it on', async() => {
+      api.verifyLogin.mockResolvedValue({ token: 'tok-2', backupCodes: ['aaaaa-bbbbb'] })
+
+      await expect(store.verifyLogin('c-1', '123456')).resolves.toEqual(['aaaaa-bbbbb'])
+    })
+
+    it('leaves the token empty when the code is refused', async() => {
+      api.verifyLogin.mockRejectedValue(new Error('wrong code'))
+
+      await expect(store.verifyLogin('c-1', '000000')).rejects.toThrow('wrong code')
       expect(store.token).toBe('')
       expect(auth.setToken).not.toHaveBeenCalled()
     })

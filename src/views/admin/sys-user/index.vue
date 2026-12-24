@@ -38,7 +38,7 @@
       </el-col>
 
       <el-col :span="20" :xs="24">
-        <ProTable :table="table" selection row-key="userId" :actions-width="140">
+        <ProTable :table="table" selection row-key="userId" :actions-width="180">
           <template #search>
             <el-form-item v-if="narrow" :label="$t('admin.sysUser.dept')">
               <el-tree-select
@@ -166,6 +166,17 @@
               @click="handleResetPwd(row)"
             >
               <el-icon><Key /></el-icon>
+            </el-button>
+            <el-button
+              v-if="row.twoFactorEnabled"
+              v-permisaction="['admin:sysUser:resetTwoFactor']"
+              link
+              type="primary"
+              class="row-icon-action"
+              :title="$t('admin.sysUser.resetTwoFactorFor', { name: row.username })"
+              @click="handleResetTwoFactor(row)"
+            >
+              <el-icon><Iphone /></el-icon>
             </el-button>
           </template>
         </ProTable>
@@ -371,7 +382,7 @@ import { ref, watch, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import { ElMessageBox } from 'element-plus'
-import { Key } from '@element-plus/icons-vue'
+import { Iphone, Key } from '@element-plus/icons-vue'
 import type { FormRules } from 'element-plus'
 
 import PageContainer from '@/components/PageContainer/index.vue'
@@ -382,7 +393,7 @@ import { useTable, useForm, useDict, useRemove } from '@/composables'
 import { msgSuccess } from '@/utils/message'
 
 import {
-  listUser, getUser, addUser, updateUser, delUser, resetUserPwd, changeUserStatus
+  listUser, getUser, addUser, updateUser, delUser, resetUserPwd, resetTwoFactor, changeUserStatus
 } from '@/api/admin/sys-user'
 import { listPost } from '@/api/admin/sys-post'
 import { listRole } from '@/api/admin/sys-role'
@@ -579,6 +590,22 @@ const { remove } = useRemove({
   confirmText: count => t('admin.sysUser.removeConfirm', { count }, count),
   onSuccess: () => table.getList()
 })
+
+const handleResetTwoFactor = async(row: SysUser) => {
+  try {
+    await ElMessageBox.confirm(t('admin.sysUser.resetTwoFactorConfirm', { name: row.username }), t('common.notice'), {
+      type: 'warning',
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel')
+    })
+    await resetTwoFactor(row.userId as number)
+  } catch {
+    // Cancelled, or refused by the server and already reported
+    return
+  }
+  msgSuccess(t('admin.sysUser.resetTwoFactorOk'))
+  void table.getList()
+}
 
 const handleStatusChange = async(row: SysUser) => {
   const enabling = row.status === '2'

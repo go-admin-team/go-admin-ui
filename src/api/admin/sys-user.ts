@@ -60,6 +60,15 @@ export function resetUserPwd(userId: number, password: string) {
   })
 }
 
+/** Turns off a user's second factor, for whoever has lost the phone it is on. */
+export function resetTwoFactor(userId: number) {
+  return request<ApiResponse<number>>({
+    url: '/api/v1/user/two-factor/reset',
+    method: 'put',
+    data: { userId }
+  })
+}
+
 /** Enable or disable a user. Sends only the two fields the endpoint reads. */
 export function changeUserStatus(user: Pick<SysUser, 'userId' | 'status'>) {
   return request<ApiResponse<null>>({

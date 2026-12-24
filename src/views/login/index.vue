@@ -46,9 +46,18 @@
     <div class="panel">
       <div class="form-box">
         <h1 class="panel-title">{{ sysInfo && sysInfo.sys_app_name || 'go-admin' }}</h1>
-        <p class="panel-sub">{{ $t('login.subtitle') }}</p>
+        <p class="panel-sub">{{ $t(challenge ? 'login.twoFactor.subtitle' : 'login.subtitle') }}</p>
+
+        <two-factor-step
+          v-if="challenge"
+          :challenge="challenge"
+          class="login-form"
+          @done="enter"
+          @back="restart"
+        />
 
         <el-form
+          v-else
           ref="loginForm"
           :model="loginForm"
           :rules="loginRules"
@@ -127,7 +136,7 @@
           </el-button>
         </el-form>
 
-        <p class="panel-tip">{{ $t('login.forgotPassword') }}</p>
+        <p class="panel-tip">{{ $t(challenge ? 'login.twoFactor.lost' : 'login.forgotPassword') }}</p>
       </div>
     </div>
 
@@ -149,11 +158,12 @@ import { useUserStore } from '@/stores/user'
 import { User, Lock, Key, View, Hide, Loading } from '@element-plus/icons-vue'
 import Gopher from '@/components/Gopher'
 import LangSelect from '@/components/LangSelect'
+import TwoFactorStep from './components/TwoFactorStep'
 import { version } from '../../../package.json'
 
 export default {
   name: 'LoginPage',
-  components: { Gopher, LangSelect },
+  components: { Gopher, LangSelect, TwoFactorStep },
   setup() {
     return { User, Lock, Key, View, Hide, Loading }
   },
@@ -170,6 +180,8 @@ export default {
       passwordType: 'password',
       capsTooltip: false,
       loading: false,
+      /** Set once the password was accepted and a second step is needed. */
+      challenge: undefined,
       redirect: undefined,
       otherQuery: {},
       sysInfo: ''
@@ -257,8 +269,12 @@ export default {
           this.loading = true
           useUserStore()
             .login(this.loginForm)
-            .then(() => {
-              this.$router.push({ path: this.redirect || '/', query: this.otherQuery }).catch(() => {})
+            .then((challenge) => {
+              if (challenge) {
+                this.challenge = challenge
+              } else {
+                this.enter()
+              }
             })
             .catch(() => {
               this.loading = false
@@ -266,6 +282,16 @@ export default {
             })
         }
       })
+    },
+    enter() {
+      this.$router.push({ path: this.redirect || '/', query: this.otherQuery }).catch(() => {})
+    },
+    /** Back to the password. The captcha was spent on the first step. */
+    restart() {
+      this.challenge = undefined
+      this.loading = false
+      this.loginForm.code = ''
+      this.getCode()
     },
     getOtherQuery(query) {
       return Object.keys(query).reduce((acc, cur) => {
@@ -520,11 +546,16 @@ $edge:     var(--ga-border-light);
   justify-content: center;
   padding: 40px 40px;
   background: var(--ga-bg-body);
+  // Setting up the second factor is taller than a small phone. The auto margins
+  // below center the form without cutting off its top when it overflows, which
+  // align-items does.
+  overflow-y: auto;
 }
 
 .form-box {
   width: 100%;
   max-width: 300px;
+  margin: auto;
 }
 
 .panel-title {

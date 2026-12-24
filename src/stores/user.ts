@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { login, logout, getInfo } from '@/api/user'
+import { verifyLogin } from '@/api/two-factor'
+import type { LoginChallenge } from '@/api/two-factor'
 import { getToken, setToken, removeToken } from '@/utils/auth'
 import storage from '@/utils/storage'
 
@@ -49,10 +51,29 @@ export const useUserStore = defineStore('user', {
   }),
 
   actions: {
-    async login(userInfo: LoginPayload) {
+    /**
+     * Resolves with nothing once signed in, or with a challenge when the
+     * account needs a second step. No token is stored in that case.
+     */
+    async login(userInfo: LoginPayload): Promise<LoginChallenge | undefined> {
       const response = await login(userInfo)
-      this.token = response.token
-      setToken(response.token)
+      if (!response.token && response.data?.challenge) return response.data
+      this.acceptToken(response.token as string)
+    },
+
+    /**
+     * The second step. Resolves with the backup codes when this sign-in is the
+     * one that turned the second factor on, and with an empty list otherwise.
+     */
+    async verifyLogin(challenge: string, code: string): Promise<string[]> {
+      const response = await verifyLogin(challenge, code)
+      this.acceptToken(response.token)
+      return response.backupCodes ?? []
+    },
+
+    acceptToken(token: string) {
+      this.token = token
+      setToken(token)
     },
 
     /**

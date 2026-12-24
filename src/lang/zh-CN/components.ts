@@ -32,5 +32,14 @@ export default {
   },
   rightPanel: {
     title: '系统布局配置'
+  },
+  // Shared by the sign-in page and the profile page
+  twoFactor: {
+    qrAlt: '两步验证二维码',
+    scan: '使用身份验证器 App（如 Google Authenticator）扫描二维码，然后输入 App 显示的 6 位验证码。',
+    manual: '无法扫描时，请在 App 中手动输入密钥：',
+    backupHint: '两步验证已启用。请保存以下备用码：手机丢失时可用备用码登录，每个只能使用一次，关闭后不再显示。',
+    download: '下载',
+    saved: '我已保存'
   }
 }

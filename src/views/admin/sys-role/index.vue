@@ -132,6 +132,9 @@
             >{{ item.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
+        <el-form-item :label="$t('admin.sysRole.twoFactorRequired')" prop="twoFactorRequired">
+          <el-switch v-model="roleForm.model.twoFactorRequired" />
+        </el-form-item>
         <el-form-item :label="$t('admin.sysRole.menuPermission')">
           <el-tree
             ref="menuTreeRef"
@@ -302,6 +305,7 @@ const roleForm = useForm<SysRole, number>({
     roleKey: undefined,
     roleSort: 0,
     status: STATUS_NORMAL,
+    twoFactorRequired: false,
     menuIds: [],
     remark: undefined
   }),

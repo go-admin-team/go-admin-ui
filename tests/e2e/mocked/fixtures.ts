@@ -33,6 +33,7 @@ export const userInfo = {
       'admin:sysUser:edit',
       'admin:sysUser:remove',
       'admin:sysUser:resetPassword',
+      'admin:sysUser:resetTwoFactor',
       'admin:sysDept:add',
       'admin:sysDept:edit',
       'admin:sysDept:remove',
@@ -363,6 +364,7 @@ export const userRows = [
     status: '2',
     deptId: 1,
     dept: { deptId: 1, deptName: '研发部' },
+    twoFactorEnabled: true,
     createdAt: '2026-08-01T10:00:00Z'
   },
   {
@@ -902,7 +904,7 @@ async function installSessionMocks(page: Page, counters: { getinfo: number, menu
 }
 
 export async function installApiMocks(page: Page) {
-  const extra = { getinfo: 0, menurole: 0, passwordReset: 0, roleDataScope: 0, operLogClean: 0, jobStarts: 0, jobStops: 0, tableImports: 0, tableImportUrl: '', tableDeletes: 0, tableDeleteUrl: '', genTableList: 0, generated: [] as string[], setConfigSaves: 0, setConfigBody: '' }
+  const extra = { getinfo: 0, menurole: 0, passwordReset: 0, twoFactorResets: [] as number[], roleDataScope: 0, operLogClean: 0, jobStarts: 0, jobStops: 0, tableImports: 0, tableImportUrl: '', tableDeletes: 0, tableDeleteUrl: '', genTableList: 0, generated: [] as string[], setConfigSaves: 0, setConfigBody: '' }
 
   /** Milliseconds to hold a write open, so a test can submit again mid-flight. */
   const delays = { userWrite: 0, passwordReset: 0 }
@@ -1105,6 +1107,11 @@ export async function installApiMocks(page: Page) {
     await route.fulfill(json({ code: 200, msg: 'ok' }))
   })
 
+  await page.route('**/api/v1/user/two-factor/reset', async route => {
+    extra.twoFactorResets.push(JSON.parse(route.request().postData() || '{}').userId)
+    await route.fulfill(json({ code: 200, msg: 'ok' }))
+  })
+
   const calls = {
     extra,
     product: await mockCrud(page, { base: 'demo-product', rows: productRows, idKey: 'id' }),
@@ -1160,6 +1167,10 @@ export async function installApiMocks(page: Page) {
 /** The answer installLoginMocks accepts; anything else is rejected. */
 export const CAPTCHA_ANSWER = '1234'
 
+/** The second-step code installLoginMocks accepts. */
+export const TOTP_ANSWER = '246810'
+export const BACKUP_CODES = ['aaaaa-11111', 'bbbbb-22222']
+
 /**
  * Mocks for the endpoints reachable *before* a session exists.
  *
@@ -1171,15 +1182,22 @@ export const CAPTCHA_ANSWER = '1234'
  * The captcha is answered with a real 1x1 PNG data URI rather than a bare
  * string, because the page binds it to <img src> -- a placeholder would leave
  * the element broken and any assertion about it meaningless.
+ *
+ * `twoFactor` makes the account need a second step: 'code' for one that has it
+ * on, 'setup' for one whose role requires it and that has none yet.
  */
-export async function installLoginMocks(page: Page) {
+export async function installLoginMocks(page: Page, twoFactor?: 'code' | 'setup') {
   const calls = {
     captcha: 0,
     login: 0,
     getinfo: 0,
     menurole: 0,
     /** Body of the most recent sign-in attempt, as the client sent it. */
-    lastLogin: null as Record<string, unknown> | null
+    lastLogin: null as Record<string, unknown> | null,
+    /** Bodies of the second-step attempts, in order. */
+    verify: [] as Array<Record<string, unknown>>,
+    /** Set to answer the second step as if its challenge had run out. */
+    challengeGone: false
   }
 
   await installSessionMocks(page, calls)
@@ -1208,6 +1226,18 @@ export async function installLoginMocks(page: Page) {
     const { username, password, code } = calls.lastLogin as Record<string, string>
 
     if (username === 'admin' && password === '123456' && code === CAPTCHA_ANSWER) {
+      if (twoFactor) {
+        await route.fulfill(json({
+          code: 200,
+          data: {
+            challenge: `e2e-challenge-${calls.login}`,
+            methods: ['totp', 'backup'],
+            setupRequired: twoFactor === 'setup',
+            expiresIn: 300
+          }
+        }))
+        return
+      }
       await route.fulfill(json({ code: 200, token: ADMIN_TOKEN, data: null }))
       return
     }
@@ -1216,6 +1246,34 @@ export async function installLoginMocks(page: Page) {
     // reserved for token validation and makes the interceptor reload the page,
     // which is a different path entirely.
     await route.fulfill(json({ code: 400, msg: '验证码错误', data: null }))
+  })
+
+  await page.route('**/api/v1/login/enroll', async route => {
+    await route.fulfill(json({
+      code: 200,
+      data: {
+        secret: 'JBSWY3DPEHPK3PXP',
+        uri: 'otpauth://totp/go-admin:admin?secret=JBSWY3DPEHPK3PXP&issuer=go-admin'
+      }
+    }))
+  })
+
+  await page.route('**/api/v1/login/verify', async route => {
+    const body = JSON.parse(route.request().postData() || '{}')
+    calls.verify.push(body)
+    if (calls.challengeGone) {
+      await route.fulfill(json({ code: 410, msg: '登录已失效，请重新登录' }))
+      return
+    }
+    if (body.code !== TOTP_ANSWER && !BACKUP_CODES.includes(body.code)) {
+      await route.fulfill(json({ code: 400, msg: '验证码不正确' }))
+      return
+    }
+    await route.fulfill(json({
+      code: 200,
+      token: ADMIN_TOKEN,
+      ...(twoFactor === 'setup' ? { backupCodes: BACKUP_CODES } : {})
+    }))
   })
 
   return calls

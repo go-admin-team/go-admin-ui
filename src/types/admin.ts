@@ -23,6 +23,8 @@ export interface SysUser {
   postId?: number
   roleId?: number
   dept?: { deptId?: number, deptName?: string }
+  /** Read only: turned on by the user, turned off by the user or by a reset. */
+  twoFactorEnabled?: boolean
   createdAt?: string
 }
 
@@ -99,6 +101,8 @@ export interface SysRole {
   remark?: string
   menuIds?: number[]
   deptIds?: number[]
+  /** Holders must sign in with a second factor. */
+  twoFactorRequired?: boolean
   createdAt?: string
 }
 
