@@ -42,7 +42,14 @@ vi.mock('@/utils/storage', () => ({
   default: { clear: (...args) => storage.clear(...args) }
 }))
 
-const { useUserStore } = await import('@/stores/user')
+const { useUserStore, StaleSignIn } = await import('@/stores/user')
+
+/** A request the test answers when it wants to. */
+const pending = () => {
+  let resolve, reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
 
 const profile = (over = {}) => ({
   roles: ['admin'],
@@ -120,6 +127,102 @@ describe('stores/user', () => {
       await expect(store.verifyLogin('c-1', '000000')).rejects.toThrow('wrong code')
       expect(store.token).toBe('')
       expect(auth.setToken).not.toHaveBeenCalled()
+    })
+  })
+
+  /**
+   * The answer to a sign-in can arrive after the user went back, left the page
+   * or typed another account's password. It must not sign anybody in then.
+   */
+  describe('a sign-in that is no longer wanted', () => {
+    const expectUntouched = () => {
+      expect(store.token).toBe('')
+      expect(auth.setToken).not.toHaveBeenCalled()
+    }
+
+    it.each([
+      ['login', () => store.login({})],
+      ['verifyLogin', () => store.verifyLogin('c-1', '123456')]
+    ])('%s drops its token once cancelled', async(name, start) => {
+      const request = pending()
+      api[name].mockReturnValue(request.promise)
+      const result = start()
+
+      store.cancelSignIn()
+      request.resolve({ token: 'late' })
+
+      await expect(result).rejects.toBeInstanceOf(StaleSignIn)
+      expectUntouched()
+    })
+
+    it('drops a failure too, so that nobody reacts to it', async() => {
+      const request = pending()
+      api.verifyLogin.mockReturnValue(request.promise)
+      const result = store.verifyLogin('c-1', '123456')
+
+      store.cancelSignIn()
+      request.reject(new Error('wrong code'))
+
+      await expect(result).rejects.toBeInstanceOf(StaleSignIn)
+    })
+
+    it('does not overwrite the sign-in that came after it', async() => {
+      const first = pending()
+      api.verifyLogin.mockReturnValue(first.promise)
+      const stale = store.verifyLogin('c-1', '123456')
+
+      api.login.mockResolvedValue({ token: 'newer' })
+      await store.login({ username: 'other', password: 'x' })
+      first.resolve({ token: 'late' })
+
+      await expect(stale).rejects.toBeInstanceOf(StaleSignIn)
+      expect(store.token).toBe('newer')
+      expect(auth.setToken.mock.calls).toEqual([['newer']])
+    })
+
+    it('keeps the later of two logins, whichever is answered first', async() => {
+      const [first, second] = [pending(), pending()]
+      api.login.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      const stale = store.login({ username: 'a' })
+      const wanted = store.login({ username: 'b' })
+
+      second.resolve({ token: 'tok-b' })
+      await wanted
+      first.resolve({ token: 'tok-a' })
+
+      await expect(stale).rejects.toBeInstanceOf(StaleSignIn)
+      expect(store.token).toBe('tok-b')
+    })
+
+    it.each(['LogOut', 'resetToken'])('%s cancels it', async(end) => {
+      const request = pending()
+      api.verifyLogin.mockReturnValue(request.promise)
+      const result = store.verifyLogin('c-1', '123456')
+
+      await store[end]()
+      request.resolve({ token: 'late' })
+
+      await expect(result).rejects.toBeInstanceOf(StaleSignIn)
+      expectUntouched()
+    })
+  })
+
+  describe('supportsTwoFactor', () => {
+    it.each([
+      ['a backend that says so', ['twoFactor'], true],
+      ['one that has other features', ['somethingElse'], false],
+      ['an earlier release, which says nothing', undefined, false]
+    ])('with %s', async(_, capabilities, expected) => {
+      api.getInfo.mockResolvedValue({ data: profile({ capabilities }) })
+      await store.getInfo()
+      expect(store.supportsTwoFactor).toBe(expected)
+    })
+
+    it('is forgotten with the session', async() => {
+      api.getInfo.mockResolvedValue({ data: profile({ capabilities: ['twoFactor'] }) })
+      await store.getInfo()
+      store.resetToken()
+      expect(store.supportsTwoFactor).toBe(false)
     })
   })
 

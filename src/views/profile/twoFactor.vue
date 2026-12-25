@@ -42,7 +42,7 @@
           <el-button v-else type="primary" native-type="submit" :loading="submitting">
             {{ $t(step === 'enable' ? 'profile.twoFactor.enable' : 'profile.twoFactor.setup') }}
           </el-button>
-          <el-button v-if="step === 'enable'" @click="secret = undefined">{{ $t('common.cancel') }}</el-button>
+          <el-button v-if="step === 'enable'" :disabled="submitting" @click="secret = undefined">{{ $t('common.cancel') }}</el-button>
         </el-form-item>
       </el-form>
     </template>
@@ -56,9 +56,10 @@ import type { FormInstance, FormRules } from 'element-plus'
 
 import BackupCodes from '@/components/TwoFactor/BackupCodes.vue'
 import EnrollSecret from '@/components/TwoFactor/EnrollSecret.vue'
-import { disableTwoFactor, enableTwoFactor, getTwoFactor, setupTwoFactor } from '@/api/two-factor'
-import type { TwoFactorSecret, TwoFactorStatus } from '@/api/two-factor'
+import { CHALLENGE_GONE, disableTwoFactor, enableTwoFactor, getTwoFactor, setupTwoFactor } from '@/api/two-factor'
+import type { TwoFactorSetup, TwoFactorStatus } from '@/api/two-factor'
 import { msgSuccess } from '@/utils/message'
+import { asReportedError } from '@/utils/request'
 
 const { t } = useI18n()
 
@@ -80,7 +81,7 @@ onMounted(load)
 const formRef = ref<FormInstance>()
 const form = reactive({ password: '', code: '' })
 const submitting = ref(false)
-const secret = ref<TwoFactorSecret>()
+const secret = ref<TwoFactorSetup>()
 const backupCodes = ref<string[]>([])
 
 const step = computed(() => {
@@ -98,7 +99,8 @@ const steps = {
     secret.value = (await setupTwoFactor(form.password)).data
   },
   enable: async() => {
-    backupCodes.value = (await enableTwoFactor(form.code.trim())).data?.backupCodes ?? []
+    if (!secret.value) return
+    backupCodes.value = (await enableTwoFactor(secret.value.challenge, form.code.trim())).data?.backupCodes ?? []
     secret.value = undefined
     msgSuccess(t('profile.twoFactor.enabled'))
   },
@@ -115,8 +117,13 @@ const submit = async() => {
   submitting.value = true
   try {
     await steps[step.value]()
-  } catch {
-    // Already reported
+  } catch(error) {
+    // Already reported. This secret can no longer be confirmed, or somebody
+    // turned the second factor on meanwhile: read which, and start over.
+    if (asReportedError(error).code === CHALLENGE_GONE) {
+      secret.value = undefined
+      await load()
+    }
   } finally {
     form.password = ''
     form.code = ''

@@ -200,6 +200,65 @@ test.describe('signing in with a second factor', () => {
     await expect.poll(() => calls.captcha).toBe(2)
   })
 
+  test('going back while the code is checked does not sign in later', async({ page, context }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+    calls.holdVerify = true
+    await enterCode(page, TOTP_ANSWER)
+    await expect.poll(() => calls.verify.length).toBe(1)
+
+    await page.locator('.step-links button').first().click()
+    await expect(page.locator('input[name=password]')).toBeVisible()
+
+    // Another attempt has got as far as its own second step when the first
+    // one's token arrives
+    await page.locator('input[name=code]').fill(CAPTCHA_ANSWER)
+    await page.locator('.submit-btn').click()
+    await expect(page.locator('input[name=otp]')).toBeVisible()
+    const late = page.waitForResponse('**/api/v1/login/verify')
+    calls.releaseVerify()
+    await (await late).finished()
+
+    expect((await context.cookies()).map(cookie => cookie.value)).not.toContain(ADMIN_TOKEN)
+    await expect(page).toHaveURL(/#\/login/)
+    expect(calls.getinfo).toBe(0)
+
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+    expect(calls.verify.at(-1)?.challenge).toBe('e2e-challenge-2')
+  })
+
+  test('recovers when the answer to a right code is lost', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+    calls.dropVerify = true
+    await enterCode(page, TOTP_ANSWER)
+
+    // Nobody can tell it from a code that never arrived, so it can be retried;
+    // the server says the challenge is spent, and the password is next.
+    await expect(page.locator('input[name=otp]')).toHaveValue('')
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page.locator('input[name=password]')).toBeVisible()
+
+    calls.challengeGone = false
+    await page.locator('input[name=code]').fill(CAPTCHA_ANSWER)
+    await page.locator('.submit-btn').click()
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+  })
+
+  test('the page cannot be left while the backup codes are on their way', async({ page }) => {
+    const calls = await installLoginMocks(page, 'setup')
+    await passPassword(page)
+    calls.holdVerify = true
+    await enterCode(page, TOTP_ANSWER)
+
+    await expect.poll(() => calls.verify.length).toBe(1)
+    await expect(page.locator('.step-links button').first()).toBeDisabled()
+    calls.releaseVerify()
+    await expect(page.getByText(BACKUP_CODES[1])).toBeVisible()
+  })
+
   test('a role that requires it sets it up on the way in', async({ page }) => {
     await installLoginMocks(page, 'setup')
     await passPassword(page)

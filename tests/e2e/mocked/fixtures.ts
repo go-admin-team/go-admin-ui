@@ -24,6 +24,7 @@ export const userInfo = {
     name: 'e2e-admin',
     avatar: 'http://localhost/avatar.png',
     introduction: 'end to end test user',
+    capabilities: ['twoFactor'],
     permissions: [
       'demo:product:add',
       'demo:product:edit',
@@ -1197,7 +1198,12 @@ export async function installLoginMocks(page: Page, twoFactor?: 'code' | 'setup'
     /** Bodies of the second-step attempts, in order. */
     verify: [] as Array<Record<string, unknown>>,
     /** Set to answer the second step as if its challenge had run out. */
-    challengeGone: false
+    challengeGone: false,
+    /** Holds the answer to the next second step until releaseVerify(). */
+    holdVerify: false,
+    releaseVerify: () => {},
+    /** Set to lose the answer to the second step after the server acted on it. */
+    dropVerify: false
   }
 
   await installSessionMocks(page, calls)
@@ -1261,6 +1267,17 @@ export async function installLoginMocks(page: Page, twoFactor?: 'code' | 'setup'
   await page.route('**/api/v1/login/verify', async route => {
     const body = JSON.parse(route.request().postData() || '{}')
     calls.verify.push(body)
+    if (calls.dropVerify) {
+      // The challenge went with the answer that never arrived
+      calls.dropVerify = false
+      calls.challengeGone = true
+      await route.abort()
+      return
+    }
+    if (calls.holdVerify) {
+      calls.holdVerify = false
+      await new Promise<void>(resolve => { calls.releaseVerify = resolve })
+    }
     if (calls.challengeGone) {
       await route.fulfill(json({ code: 410, msg: '登录已失效，请重新登录' }))
       return

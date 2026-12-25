@@ -23,6 +23,13 @@ export interface TwoFactorSecret {
   uri: string
 }
 
+/** A secret issued from the profile page, and what its confirmation must carry. */
+export interface TwoFactorSetup extends TwoFactorSecret {
+  /** Ties the code to this setup: nobody else's secret can be confirmed with it. */
+  challenge: string
+  expiresIn: number
+}
+
 export interface TwoFactorStatus {
   enabled: boolean
   /** The user's role requires it. */
@@ -33,7 +40,7 @@ export interface TwoFactorStatus {
 /**
  * The backend's answer when the challenge itself is no longer good: expired,
  * already used, or the account has changed since the password was typed. A new
- * code does not help, only signing in again does.
+ * code does not help, only starting again from the password does.
  */
 export const CHALLENGE_GONE = 410
 
@@ -70,18 +77,18 @@ export function getTwoFactor() {
 
 /** Issues a secret. Nothing is on until enableTwoFactor() confirms a code. */
 export function setupTwoFactor(password: string) {
-  return request<ApiResponse<TwoFactorSecret>>({
+  return request<ApiResponse<TwoFactorSetup>>({
     url: '/api/v1/user/two-factor/setup',
     method: 'post',
     data: { password }
   })
 }
 
-export function enableTwoFactor(code: string) {
+export function enableTwoFactor(challenge: string, code: string) {
   return request<ApiResponse<{ backupCodes: string[] }>>({
     url: '/api/v1/user/two-factor/enable',
     method: 'post',
-    data: { code }
+    data: { challenge, code }
   })
 }
 

@@ -132,8 +132,9 @@
             >{{ item.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item :label="$t('admin.sysRole.twoFactorRequired')" prop="twoFactorRequired">
+        <el-form-item v-if="userStore.supportsTwoFactor" :label="$t('admin.sysRole.twoFactorRequired')" prop="twoFactorRequired">
           <el-switch v-model="roleForm.model.twoFactorRequired" />
+          <div class="form-hint">{{ $t('admin.sysRole.twoFactorRequiredHint') }}</div>
         </el-form-item>
         <el-form-item :label="$t('admin.sysRole.menuPermission')">
           <el-tree
@@ -225,6 +226,7 @@ import ProTable from '@/components/ProTable/index.vue'
 import DateCell from '@/components/DateCell/index.vue'
 import { STATUS_NORMAL } from '@/api/status'
 import { useTable, useForm, useRemove, useDict, useExport, dictLabel } from '@/composables'
+import { useUserStore } from '@/stores/user'
 import { msgSuccess } from '@/utils/message'
 
 import {
@@ -238,6 +240,7 @@ import type { DeptTreeNode, SysRole, SysRoleQuery } from '@/types/admin'
 defineOptions({ name: 'SysRoleManage' })
 
 const { t } = useI18n()
+const userStore = useUserStore()
 
 const { sys_normal_disable } = useDict('sys_normal_disable')
 
@@ -436,6 +439,13 @@ const handleExport = () => exportExcel({
 </script>
 
 <style lang="scss" scoped>
+.form-hint {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ga-text-3);
+}
+
 .permission-tree {
   width: 100%;
   max-height: 190px;

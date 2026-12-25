@@ -31,7 +31,9 @@
     </el-button>
 
     <div class="step-links">
-      <el-button link @click="$emit('back')">{{ $t('login.twoFactor.back') }}</el-button>
+      <!-- A code that sets it up is answered with the backup codes, once. Leaving
+           while it is being checked could lose them. -->
+      <el-button link :disabled="submitting && challenge.setupRequired" @click="$emit('back')">{{ $t('login.twoFactor.back') }}</el-button>
       <!-- An account being enrolled has no backup codes yet -->
       <el-button v-if="!challenge.setupRequired" link class="step-switch" @click="toggleBackup">
         {{ $t(useBackup ? 'login.twoFactor.useApp' : 'login.twoFactor.useBackup') }}
@@ -50,7 +52,7 @@ import BackupCodes from '@/components/TwoFactor/BackupCodes.vue'
 import EnrollSecret from '@/components/TwoFactor/EnrollSecret.vue'
 import { CHALLENGE_GONE, enrollLogin } from '@/api/two-factor'
 import type { LoginChallenge, TwoFactorSecret } from '@/api/two-factor'
-import { useUserStore } from '@/stores/user'
+import { StaleSignIn, useUserStore } from '@/stores/user'
 import { asReportedError } from '@/utils/request'
 
 /**
@@ -116,6 +118,7 @@ const submit = async() => {
     if (!backupCodes.value.length) emit('done')
   } catch(error) {
     submitting.value = false
+    if (error instanceof StaleSignIn) return
     if (asReportedError(error).code === CHALLENGE_GONE) emit('back')
     else void clearCode()
   }

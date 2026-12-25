@@ -154,7 +154,7 @@
 import { getCodeImg } from '@/api/login'
 import { prefetchOnIdle } from '@/utils/prefetch'
 import { useSystemStore } from '@/stores/system'
-import { useUserStore } from '@/stores/user'
+import { StaleSignIn, useUserStore } from '@/stores/user'
 import { User, Lock, Key, View, Hide, Loading } from '@element-plus/icons-vue'
 import Gopher from '@/components/Gopher'
 import LangSelect from '@/components/LangSelect'
@@ -231,6 +231,9 @@ export default {
       this.$refs.password.focus()
     }
   },
+  beforeUnmount() {
+    useUserStore().cancelSignIn()
+  },
   methods: {
     getSystemSetting() {
       useSystemStore().settingDetail().then((ret) => {
@@ -265,7 +268,8 @@ export default {
     },
     handleLogin() {
       this.$refs.loginForm.validate((valid) => {
-        if (valid) {
+        // A second Enter would spend the captcha again and cancel the first
+        if (valid && !this.loading) {
           this.loading = true
           useUserStore()
             .login(this.loginForm)
@@ -276,7 +280,8 @@ export default {
                 this.enter()
               }
             })
-            .catch(() => {
+            .catch((error) => {
+              if (error instanceof StaleSignIn) return
               this.loading = false
               this.getCode()
             })
@@ -288,6 +293,7 @@ export default {
     },
     /** Back to the password. The captcha was spent on the first step. */
     restart() {
+      useUserStore().cancelSignIn()
       this.challenge = undefined
       this.loading = false
       this.loginForm.code = ''
