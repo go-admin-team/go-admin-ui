@@ -16,6 +16,8 @@ export default {
   editTitle: 'Edit Role',
   roleSort: 'Display Order',
   menuPermission: 'Menu Permissions',
+  twoFactorRequired: 'Require Two-Factor',
+  twoFactorRequiredHint: 'Asked for at the next sign-in. Sessions already open last until they expire.',
   remark: 'Remark',
   remarkPlaceholder: 'Enter content',
   treeLoading: 'Loading, please wait',

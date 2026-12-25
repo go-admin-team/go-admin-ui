@@ -22,6 +22,8 @@ import type { ApiResponse } from '@/types/api'
 /** An error this file has already put in front of the user. */
 export interface ReportedError extends Error {
   reported?: true
+  /** The envelope's code, for the caller that has to tell two failures apart. */
+  code?: number
 }
 
 const reported = <E extends Error>(error: E): E & { reported: true } =>
@@ -107,7 +109,7 @@ service.interceptors.response.use(
         // 400/403 carry a message worth reading twice as long
         duration: code === 400 || code === 403 ? 5 * 1000 : 3 * 1000
       })
-      return Promise.reject(reported(new Error(msg || 'error')))
+      return Promise.reject(reported(Object.assign(new Error(msg || 'error'), { code })))
     }
 
     // The one place the axios contract is deliberately bent: callers receive the

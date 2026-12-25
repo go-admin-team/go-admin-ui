@@ -11,7 +11,8 @@ export default {
   basic: 'Basic Information',
   tabs: {
     info: 'Basic Information',
-    password: 'Change Password'
+    password: 'Change Password',
+    twoFactor: 'Two-Factor Authentication'
   },
 
   info: {
@@ -43,6 +44,29 @@ export default {
       length: 'Must be between 6 and 20 characters',
       confirmRequired: 'Please confirm the password',
       mismatch: 'The two passwords do not match'
+    }
+  },
+
+  twoFactor: {
+    on: 'On',
+    off: 'Off',
+    codesLeft: 'No backup codes left | {count} backup code left | {count} backup codes left',
+    onHint: 'Logging in takes a code from your authenticator app as well as your password. To move to another phone, turn this off and set it up again.',
+    offHint: 'When this is on, logging in takes a 6-digit code from an authenticator app on your phone as well as your password.',
+    required: 'Your role requires two-factor authentication. While it is off, you will be asked to set it up at your next login.',
+    password: 'Password',
+    passwordPlaceholder: 'Enter your login password',
+    code: 'Verification code',
+    codePlaceholder: 'Enter the 6-digit code',
+    anyCodePlaceholder: 'Enter a verification code or a backup code',
+    setup: 'Set up',
+    enable: 'Turn on',
+    disable: 'Turn off',
+    enabled: 'Two-factor authentication is on',
+    disabled: 'Two-factor authentication is off',
+    rules: {
+      password: 'Password is required',
+      code: 'The code is required'
     }
   },
 

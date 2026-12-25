@@ -54,6 +54,12 @@ export default {
   newPasswordPlaceholder: '请输入新密码',
   resetOk: '密码重置成功',
 
+  // ── Two-factor reset ────────────────────────────────────────────
+  /** Title of the icon-only button, shown for users who have it on. */
+  resetTwoFactorFor: '解除两步验证：{name}',
+  resetTwoFactorConfirm: '确认解除用户「{name}」的两步验证？该用户将只需密码即可登录，角色要求时会在下次登录重新设置。',
+  resetTwoFactorOk: '已解除两步验证',
+
   // ── Deleting and the status switch ──────────────────────────────
   removeConfirm: '确认删除选中的 {count} 个用户？',
   // Two whole sentences rather than a verb spliced into one: 启用/停用 is the

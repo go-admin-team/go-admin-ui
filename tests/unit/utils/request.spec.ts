@@ -103,6 +103,13 @@ describe('request response interceptor', () => {
         .catch((e: Error) => e)
       expect((error as Error).message).toBe('error')
     })
+
+    // The sign-in page tells "wrong code" from "start again" by this.
+    it('carries the code', async() => {
+      const error = await Promise.resolve(captured.fulfilled!(envelope({ code: 410, msg: 'x' })))
+        .catch((e: Error) => e)
+      expect((error as { code?: number }).code).toBe(410)
+    })
   })
 
   describe('session expiry', () => {

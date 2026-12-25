@@ -20,7 +20,8 @@ export default {
   basic: '基本资料',
   tabs: {
     info: '基本资料',
-    password: '修改密码'
+    password: '修改密码',
+    twoFactor: '两步验证'
   },
 
   info: {
@@ -52,6 +53,29 @@ export default {
       length: '长度在 6 到 20 个字符',
       confirmRequired: '确认密码不能为空',
       mismatch: '两次输入的密码不一致'
+    }
+  },
+
+  twoFactor: {
+    on: '已启用',
+    off: '未启用',
+    codesLeft: '剩余 {count} 个备用码',
+    onHint: '登录时除密码外还需输入身份验证器 App 中的验证码。更换手机时，请先停用再重新设置。',
+    offHint: '启用后，登录时除密码外还需输入手机身份验证器 App 中的 6 位验证码。',
+    required: '您的角色要求使用两步验证，未启用时将在下次登录时设置。',
+    password: '登录密码',
+    passwordPlaceholder: '请输入登录密码',
+    code: '验证码',
+    codePlaceholder: '请输入 6 位验证码',
+    anyCodePlaceholder: '请输入验证码或备用码',
+    setup: '开始设置',
+    enable: '启用',
+    disable: '停用',
+    enabled: '两步验证已启用',
+    disabled: '两步验证已停用',
+    rules: {
+      password: '登录密码不能为空',
+      code: '验证码不能为空'
     }
   },
 

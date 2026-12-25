@@ -56,6 +56,9 @@
               <el-tab-pane :label="$t('profile.tabs.password')" name="resetPwd">
                 <resetPwd :user="user" />
               </el-tab-pane>
+              <el-tab-pane v-if="supportsTwoFactor" :label="$t('profile.tabs.twoFactor')" name="twoFactor" lazy>
+                <twoFactor />
+              </el-tab-pane>
             </el-tabs>
           </el-card>
         </el-col>
@@ -68,11 +71,14 @@
 import userAvatar from './userAvatar'
 import userInfo from './userInfo'
 import resetPwd from './resetPwd'
+import twoFactor from './twoFactor'
+import { mapState } from 'pinia'
 import { getUserProfile } from '@/api/admin/sys-user'
+import { useUserStore } from '@/stores/user'
 
 export default {
   name: 'Profile',
-  components: { userAvatar, userInfo, resetPwd },
+  components: { userAvatar, userInfo, resetPwd, twoFactor },
   data() {
     return {
       user: {},
@@ -87,6 +93,9 @@ export default {
       dept: {},
       deptName: undefined
     }
+  },
+  computed: {
+    ...mapState(useUserStore, ['supportsTwoFactor'])
   },
   created() {
     this.getUser()

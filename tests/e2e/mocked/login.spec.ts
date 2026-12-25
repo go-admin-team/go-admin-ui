@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test'
-import { installLoginMocks, CAPTCHA_ANSWER } from './fixtures'
+import { test, expect, type Page } from '@playwright/test'
+import { installLoginMocks, ADMIN_TOKEN, BACKUP_CODES, CAPTCHA_ANSWER, TOTP_ANSWER } from './fixtures'
 
 /**
  * Signing in.
@@ -118,6 +118,175 @@ test.describe('signing in', () => {
     // And the button has to come back, or the form is dead after one mistake.
     await expect(page.locator('.submit-btn')).toBeEnabled()
     await expect(page.locator('.submit-btn')).toHaveText('登录')
+  })
+})
+
+/**
+ * The step after the password, for an account with two-factor authentication.
+ */
+test.describe('signing in with a second factor', () => {
+  const passPassword = async(page: Page) => {
+    await page.goto('/#/login?redirect=/admin/sys-user')
+    await expect(page.locator('.captcha-img')).toBeVisible()
+    await page.locator('input[name=code]').fill(CAPTCHA_ANSWER)
+    await page.locator('.submit-btn').click()
+    await expect(page.locator('input[name=otp]')).toBeVisible()
+  }
+
+  const enterCode = async(page: Page, code: string) => {
+    await page.locator('input[name=otp]').fill(code)
+    await page.locator('input[name=otp]').press('Enter')
+  }
+
+  test('the password alone does not sign in', async({ page, context }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+
+    await expect(page).toHaveURL(/#\/login/)
+    await expect(page.locator('input[name=password]')).toHaveCount(0)
+    expect(calls.getinfo).toBe(0)
+    expect((await context.cookies()).map(cookie => cookie.value)).not.toContain(ADMIN_TOKEN)
+  })
+
+  test('the code finishes it, and the redirect survives the extra step', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+    await enterCode(page, TOTP_ANSWER)
+
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+    expect(calls.verify).toEqual([{ challenge: 'e2e-challenge-1', code: TOTP_ANSWER }])
+  })
+
+  test('a wrong code can be corrected without the password', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+
+    // Nothing typed: refused here, without spending one of the attempts
+    await enterCode(page, '')
+    await expect(page.locator('.el-form-item__error')).toBeVisible()
+    expect(calls.verify).toEqual([])
+
+    await enterCode(page, '000000')
+    await expect(page.locator('input[name=otp]')).toHaveValue('')
+    await expect(page.locator('input[name=otp]')).toBeFocused()
+
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+    expect(calls.login).toBe(1)
+  })
+
+  test('a backup code works in place of the app', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+
+    await page.locator('.step-switch').click()
+    // Longer than six characters, which is where the app's code stops
+    await enterCode(page, BACKUP_CODES[0])
+
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+    expect(calls.verify[0].code).toBe(BACKUP_CODES[0])
+  })
+
+  test('a challenge that ran out goes back to the password, with a new captcha', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+
+    calls.challengeGone = true
+    await enterCode(page, TOTP_ANSWER)
+
+    await expect(page.locator('input[name=password]')).toBeVisible()
+    await expect(page.locator('input[name=code]')).toHaveValue('')
+    await expect(page.locator('.submit-btn')).toBeEnabled()
+    await expect.poll(() => calls.captcha).toBe(2)
+  })
+
+  test('going back while the code is checked does not sign in later', async({ page, context }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+    calls.holdVerify = true
+    await enterCode(page, TOTP_ANSWER)
+    await expect.poll(() => calls.verify.length).toBe(1)
+
+    await page.locator('.step-links button').first().click()
+    await expect(page.locator('input[name=password]')).toBeVisible()
+
+    // Another attempt has got as far as its own second step when the first
+    // one's token arrives
+    await page.locator('input[name=code]').fill(CAPTCHA_ANSWER)
+    await page.locator('.submit-btn').click()
+    await expect(page.locator('input[name=otp]')).toBeVisible()
+    const late = page.waitForResponse('**/api/v1/login/verify')
+    calls.releaseVerify()
+    await (await late).finished()
+
+    expect((await context.cookies()).map(cookie => cookie.value)).not.toContain(ADMIN_TOKEN)
+    await expect(page).toHaveURL(/#\/login/)
+    expect(calls.getinfo).toBe(0)
+
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+    expect(calls.verify.at(-1)?.challenge).toBe('e2e-challenge-2')
+  })
+
+  test('recovers when the answer to a right code is lost', async({ page }) => {
+    const calls = await installLoginMocks(page, 'code')
+    await passPassword(page)
+    calls.dropVerify = true
+    await enterCode(page, TOTP_ANSWER)
+
+    // Nobody can tell it from a code that never arrived, so it can be retried;
+    // the server says the challenge is spent, and the password is next.
+    await expect(page.locator('input[name=otp]')).toHaveValue('')
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page.locator('input[name=password]')).toBeVisible()
+
+    calls.challengeGone = false
+    await page.locator('input[name=code]').fill(CAPTCHA_ANSWER)
+    await page.locator('.submit-btn').click()
+    await enterCode(page, TOTP_ANSWER)
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+  })
+
+  test('the page cannot be left while the backup codes are on their way', async({ page }) => {
+    const calls = await installLoginMocks(page, 'setup')
+    await passPassword(page)
+    calls.holdVerify = true
+    await enterCode(page, TOTP_ANSWER)
+
+    await expect.poll(() => calls.verify.length).toBe(1)
+    await expect(page.locator('.step-links button').first()).toBeDisabled()
+    calls.releaseVerify()
+    await expect(page.getByText(BACKUP_CODES[1])).toBeVisible()
+  })
+
+  test('a role that requires it sets it up on the way in', async({ page }) => {
+    await installLoginMocks(page, 'setup')
+    await passPassword(page)
+
+    await expect(page.locator('.qr-code path')).toBeVisible()
+    await expect(page.getByText('JBSW Y3DP EHPK 3PXP')).toBeVisible()
+    // There are no backup codes to offer yet
+    await expect(page.locator('.step-switch')).toHaveCount(0)
+
+    await enterCode(page, TOTP_ANSWER)
+
+    // Shown once, so nothing moves on until they are acknowledged
+    await expect(page.getByText(BACKUP_CODES[1])).toBeVisible()
+    await expect(page).toHaveURL(/#\/login/)
+    await page.locator('.backup-codes__done').click()
+    await expect(page).toHaveURL(/#\/admin\/sys-user/)
+  })
+
+  test('setting it up is reachable from top to bottom on a small phone', async({ page }) => {
+    await installLoginMocks(page, 'setup')
+    await page.setViewportSize({ width: 320, height: 568 })
+    await passPassword(page)
+    await expect(page.locator('.qr-code path')).toBeVisible()
+
+    for (const part of ['.panel-title', '.qr-code', '.panel-tip']) {
+      await page.locator(part).scrollIntoViewIfNeeded()
+      await expect(page.locator(part)).toBeInViewport({ ratio: 1 })
+    }
   })
 })
 

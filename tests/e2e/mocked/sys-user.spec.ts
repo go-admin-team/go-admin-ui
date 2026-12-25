@@ -222,6 +222,26 @@ test.describe('sys-user', () => {
     await expect(dialog).toBeHidden()
   })
 
+  test('two-factor is reset after a confirmation, and only offered where it is on', async({ page }) => {
+    const { calls } = await installApiMocks(page)
+
+    await page.goto('/#/admin/sys-user')
+    const reset = page.getByTitle('解除两步验证')
+    await expect(reset).toHaveCount(1)
+    await expect(page.getByRole('row', { name: /tester/ }).getByTitle('解除两步验证')).toHaveCount(0)
+
+    await reset.click()
+    const box = page.locator('.el-message-box')
+    await expect(box).toContainText('admin')
+    await box.locator('.el-button:not(.el-button--primary)').click()
+    await expect(box).toBeHidden()
+    expect(calls.extra.twoFactorResets).toEqual([])
+
+    await reset.click()
+    await box.locator('.el-button--primary').click()
+    await expect.poll(() => calls.extra.twoFactorResets).toEqual([1])
+  })
+
   // Enter reaches the handler directly, so the disabled loading button cannot
   // stop the second submit -- only useForm's in-flight guard can. This is the
   // path the old ElMessageBox.prompt left wide open.

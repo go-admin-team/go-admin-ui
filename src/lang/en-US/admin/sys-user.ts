@@ -38,6 +38,10 @@ export default {
   newPasswordPlaceholder: 'Enter new password',
   resetOk: 'Password has been reset',
 
+  resetTwoFactorFor: 'Reset two-factor authentication: {name}',
+  resetTwoFactorConfirm: 'Turn off two-factor authentication for user "{name}"? Their password alone will be enough to log in, unless their role requires a second factor, in which case they set it up again at the next login.',
+  resetTwoFactorOk: 'Two-factor authentication has been reset',
+
   // Pluralised, which Chinese does not need: 个用户 covers any count, while
   // 'the 1 selected users' does not. The count is passed as the plural choice
   // as well as a named value, and a message with no `|` -- every Chinese one --

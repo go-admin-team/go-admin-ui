@@ -23,6 +23,8 @@ export default {
   editTitle: '修改角色',
   roleSort: '角色顺序',
   menuPermission: '菜单权限',
+  twoFactorRequired: '强制两步验证',
+  twoFactorRequiredHint: '下次登录时生效，已登录的会话在过期前仍然有效。',
   remark: '备注',
   remarkPlaceholder: '请输入内容',
   /** Empty text of both trees, shown while their request is in flight. */

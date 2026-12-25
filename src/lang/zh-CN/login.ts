@@ -22,6 +22,20 @@ export default {
   forgotPassword: '忘记密码请联系系统管理员重置',
   /** Alt text for the terminal illustration that carries the left half. */
   terminalAlt: 'go-admin 启动过程示意',
+  /** The step after the password, for accounts with two-factor authentication. */
+  twoFactor: {
+    subtitle: '两步验证',
+    code: '验证码',
+    codePlaceholder: '请输入 6 位验证码',
+    backupCode: '备用码',
+    backupPlaceholder: '请输入备用码',
+    required: '验证码不能为空',
+    submit: '验证',
+    back: '返回登录',
+    useBackup: '使用备用码',
+    useApp: '使用验证码',
+    lost: '无法完成验证请联系系统管理员解除两步验证'
+  },
   rules: {
     username: '用户名不能为空',
     password: '密码不能为空',
